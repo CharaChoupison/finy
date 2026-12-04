@@ -11,6 +11,8 @@ Web app pour savoir ce qu'il te reste chaque mois, après ton épargne et tes ab
 | `app.js` | Toute la logique : les 5 écrans, les calculs, les rappels, la sauvegarde |
 | `manifest.webmanifest` | Nom, icône et couleurs de l'app installée |
 | `sw.js` | Garde l'app disponible sans connexion, affiche les rappels reçus en arrière-plan |
+| `server/` | Petit serveur Node qui sert Finy sur Celestia (voir `deploy/README.md`) |
+| `deploy/` | Installation et déploiement sur Celestia |
 | `push-server/` | Serveur de rappels facultatif (Cloudflare Workers, gratuit) : voir `push-server/README.md` |
 | `icons/` | Icône de l'app (180, 192 et 512 px) |
 | `vendor/pdfjs/` | [pdf.js](https://mozilla.github.io/pdf.js/) 3.11.174 (Mozilla, licence Apache 2.0), pour lire les factures et relevés en PDF |

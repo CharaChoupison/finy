@@ -1,0 +1,40 @@
+# Finy sur Celestia : unité systemd (copiée dans /etc/systemd/system/finy.service par installer.sh).
+[Unit]
+Description=Finy (budget) - app et synchro
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=finy
+Group=finy
+WorkingDirectory=/opt/finy
+EnvironmentFile=-/etc/finy/env
+Environment=NODE_ENV=production
+Environment=PORT=3200
+Environment=FINY_APP_DIR=/opt/finy/app
+Environment=FINY_VERSION_FILE=/opt/finy/VERSION
+Environment=FINY_DATA_DIR=/var/lib/finy
+ExecStart=/usr/bin/env node /opt/finy/server/server.js
+Restart=on-failure
+RestartSec=3
+
+# Durcissement : le service ne peut écrire que dans /var/lib/finy.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/finy
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target
