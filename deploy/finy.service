@@ -15,7 +15,7 @@ Environment=PORT=3200
 Environment=FINY_APP_DIR=/opt/finy/app
 Environment=FINY_VERSION_FILE=/opt/finy/VERSION
 Environment=FINY_DATA_DIR=/var/lib/finy
-ExecStart=/usr/bin/env node /opt/finy/server/server.js
+ExecStart=/usr/bin/env node --disable-warning=ExperimentalWarning /opt/finy/server/server.js
 Restart=on-failure
 RestartSec=3
 

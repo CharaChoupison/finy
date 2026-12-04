@@ -1,6 +1,6 @@
 # Finy
 
-Web app pour savoir ce qu'il te reste chaque mois, après ton épargne et tes abonnements. Elle s'installe sur l'écran d'accueil du téléphone et marche hors ligne. Toutes les données restent sur l'appareil (stockage du navigateur) : rien n'est envoyé sur internet.
+Web app pour savoir ce qu'il te reste chaque mois, après ton épargne et tes abonnements. Elle s'installe sur l'écran d'accueil du téléphone et marche hors ligne. Les données sont gardées sur l'appareil (stockage du navigateur) et, si tu actives la synchronisation, sur ton serveur Celestia, accessible seulement par tes appareils : rien ne part sur internet.
 
 ## Fichiers
 
@@ -67,7 +67,16 @@ Pour les rappels, va dans **Réglages › Rappels**, active-les et accepte l'aut
 
 Ouvre la même adresse dans ton navigateur. À partir de 960 px de large, Finy passe en mise en page ordinateur : un menu fixe à gauche (avec Réglages en bas), des écrans sur deux colonnes, et des fenêtres centrées. Dans Chrome ou Edge, tu peux aussi l'installer comme une app avec l'icône d'installation dans la barre d'adresse.
 
-Les données ne sont pas partagées entre le téléphone et l'ordinateur : chaque appareil garde les siennes. Pour passer de l'un à l'autre, utilise **Exporter** puis **Importer une sauvegarde**.
+Pour avoir les mêmes données sur le téléphone et l'ordinateur, active la synchronisation (ci-dessous).
+
+## Synchronisation entre appareils
+
+**Réglages › Synchronisation › Synchroniser mes appareils**, puis colle le code de synchronisation (la valeur de `FINY_SYNC_TOKEN` dans `/etc/finy/env` sur Celestia). À faire une fois sur chaque appareil. Si le serveur a déjà des données, Finy te demande lesquelles garder pour démarrer ; l'autre version reste dans les copies automatiques.
+
+- Finy reste utilisable hors ligne : elle synchronise à l'ouverture, après chaque modification, au retour du réseau et toutes les minutes quand elle est ouverte. Sur l'iPhone, il faut Tailscale allumé.
+- La fusion se fait élément par élément : une dépense notée sur l'iPhone et un abonnement ajouté sur le Mac sont tous les deux gardés. Si le même élément a été modifié sur les deux appareils entre deux synchros, c'est la version de l'appareil qui synchronise en dernier qui gagne.
+- Restent propres à chaque appareil : les rappels en arrière-plan, les rappels déjà affichés et les copies automatiques.
+- Le serveur garde une copie par jour de la base de synchro (7 au plus).
 
 ## Mettre à jour
 

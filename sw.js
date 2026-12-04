@@ -1,5 +1,5 @@
 /* Finy — service worker : garde l'app disponible hors ligne. */
-var CACHE = 'finy-v32';
+var CACHE = 'finy-v33';
 var LOGOS = 'finy-logos';
 var SHELL = [
   './',
@@ -46,6 +46,8 @@ self.addEventListener('fetch', function (e) {
   // Le reste d'internet (serveur de rappels…) passe sans cache : seuls l'app et ses polices sont gardées.
   var url = new URL(e.request.url);
   if (url.origin !== location.origin && url.hostname.indexOf('fonts.g') !== 0) return;
+  // La synchro (api/…) va toujours au serveur : jamais de cache, et le code de synchro n'est jamais gardé.
+  if (url.origin === location.origin && url.pathname.indexOf('/api/') >= 0) return;
 
   var network = fetch(e.request).then(function (res) {
     if (res.ok && (new URL(e.request.url).origin === location.origin || e.request.url.indexOf('fonts.g') >= 0)) {

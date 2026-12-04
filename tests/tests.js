@@ -322,6 +322,62 @@
     eq(s.rules, { ok: 'a' });
   });
 
+  // ---------- Synchro ----------
+  group('Synchronisation (fusion à trois versions)');
+
+  function doc(o) { return api.syncShared(api.merge(api.defaults(), o)); }
+  var S1 = sub({ id: 's1', name: 'Netflix', amount: 14 }), S2 = sub({ id: 's2', name: 'Spotify', amount: 11 });
+  function ex(id, amount) { return { id: id, cat: '', amount: amount, date: '2026-11-02', note: '', ref: '' }; }
+
+  test('ajouts des deux côtés : tout est gardé', function () {
+    var b = doc({ salary: 1000, subs: [S1] });
+    var l = doc({ salary: 1000, subs: [S1], expenses: [ex('e1', 5)] });
+    var r = doc({ salary: 1000, subs: [S1, S2] });
+    var m = api.merge3(b, l, r);
+    eq(m.subs.map(function (x) { return x.id; }), ['s1', 's2']);
+    eq(m.expenses.map(function (x) { return x.id; }), ['e1']);
+  });
+
+  test('suppression d\'un côté, rien de l\'autre : supprimé', function () {
+    var b = doc({ subs: [S1, S2] }), l = doc({ subs: [S1] }), r = doc({ subs: [S1, S2] });
+    eq(api.merge3(b, l, r).subs.map(function (x) { return x.id; }), ['s1']);
+    eq(api.merge3(b, r, l).subs.map(function (x) { return x.id; }), ['s1']);
+  });
+
+  test('supprimé ici mais modifié ailleurs : gardé', function () {
+    var b = doc({ subs: [S1, S2] }), l = doc({ subs: [S1] });
+    var r = doc({ subs: [S1, Object.assign({}, S2, { amount: 12 })] });
+    var m = api.merge3(b, l, r);
+    eq(m.subs.length, 2);
+    eq(m.subs[1].amount, 12);
+  });
+
+  test('réglages : chaque côté garde son changement', function () {
+    var b = doc({ salary: 1000, settings: { payday: 1, theme: 'system' } });
+    var l = doc({ salary: 1200, settings: { payday: 1, theme: 'dark' } });
+    var r = doc({ salary: 1000, settings: { payday: 28, theme: 'system' } });
+    var m = api.merge3(b, l, r);
+    eq([m.salary, m.settings.payday, m.settings.theme], [1200, 28, 'dark']);
+  });
+
+  test('même élément modifié des deux côtés : cet appareil gagne', function () {
+    var b = doc({ subs: [S1] });
+    var l = doc({ subs: [Object.assign({}, S1, { amount: 15 })] });
+    var r = doc({ subs: [Object.assign({}, S1, { amount: 16 })] });
+    eq(api.merge3(b, l, r).subs[0].amount, 15);
+  });
+
+  test('sans base (premier envoi) : union, cet appareil gagne', function () {
+    var l = doc({ subs: [S1] }), r = doc({ subs: [Object.assign({}, S1, { amount: 1 }), S2] });
+    var m = api.merge3(null, l, r);
+    eq(m.subs.map(function (x) { return x.id + ':' + x.amount; }), ['s1:14', 's2:11']);
+  });
+
+  test('ce qui est propre à l\'appareil n\'est pas partagé', function () {
+    var d = api.syncShared(api.merge(api.defaults(), { notified: { a: 1 }, settings: { reminders: { background: true } }, meta: { lastExport: '2026-11-01' } }));
+    eq([d.notified, d.settings.reminders.background, d.meta.lastExport], [undefined, false, null]);
+  });
+
   // ---------- Résultat ----------
   at('2026-11-04');
   var total = passed + failed;
