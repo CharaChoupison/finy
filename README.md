@@ -51,15 +51,9 @@ Dans **Abonnements**, touche **Ajouter** puis **Importer un relevé ou une factu
 
 Le fichier est lu sur le téléphone et n'est jamais envoyé.
 
-## Mettre en ligne sur GitHub Pages
+## Où Finy est en ligne
 
-1. Crée un compte sur [github.com](https://github.com) si tu n'en as pas.
-2. Crée un nouveau dépôt (bouton **New**), par exemple `finy`. Laisse-le **Public** : GitHub Pages est gratuit pour les dépôts publics.
-3. Dans le dépôt, clique **Add file › Upload files**. Glisse **le contenu** du dossier `finy` (les fichiers et le dossier `icons`, pas le dossier `finy` lui-même), puis **Commit changes**.
-4. Va dans **Settings › Pages**. Sous **Branch**, choisis `main` et `/ (root)`, puis **Save**.
-5. Après une à deux minutes, ton site est en ligne à l'adresse `https://<ton-pseudo>.github.io/finy/`.
-
-Ton code est visible par tout le monde, mais pas tes données : elles restent sur ton téléphone.
+Finy est hébergée sur le serveur perso **Celestia** et n'est accessible que depuis le tailnet (Mac, iPhone, avec Tailscale allumé), à l'adresse `https://<celestia>.<tailnet>.ts.net`. Installation, déploiement et configuration : voir [`deploy/README.md`](deploy/README.md).
 
 ## L'installer sur l'iPhone
 
@@ -77,7 +71,7 @@ Les données ne sont pas partagées entre le téléphone et l'ordinateur : chaqu
 
 ## Mettre à jour
 
-Remplace les fichiers modifiés dans le dépôt GitHub (**Add file › Upload files**). Si tu modifies `app.js` ou `styles.css`, lance d'abord `sh scripts/bump-version.sh` : il passe `APP_VERSION` (dans `app.js`) et le cache `finy-vN` (dans `sw.js`) au numéro suivant, pour que les téléphones récupèrent bien la nouvelle version. Si l'ancienne version s'affiche encore, ferme Finy complètement et rouvre-la, ou utilise **Réglages › Recharger Finy**.
+Si tu modifies `app.js` ou `styles.css`, lance d'abord `sh scripts/bump-version.sh` : il passe `APP_VERSION` (dans `app.js`) et le cache `finy-vN` (dans `sw.js`) au numéro suivant, pour que les appareils récupèrent bien la nouvelle version. Puis lance `sh deploy/deployer.sh` depuis le Mac. Si l'ancienne version s'affiche encore, ferme Finy complètement et rouvre-la, ou utilise **Réglages › Recharger Finy**.
 
 ## Tests
 
