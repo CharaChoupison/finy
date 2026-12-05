@@ -3,8 +3,8 @@ main = "src/index.js"
 compatibility_date = "2026-10-01"
 
 [vars]
-# Adresse(s) du site Finy autorisée(s) à parler au serveur, séparées par des virgules.
-ALLOWED_ORIGINS = "https://charachoupison.github.io"
+# ALLOWED_ORIGINS (adresses de Finy autorisées, séparées par des virgules) est un secret, pour ne pas
+# publier l'adresse du serveur Celestia dans ce dépôt public : voir README.md.
 # Contact exigé par les services de push (Apple refuse les adresses en localhost).
 VAPID_SUBJECT = "https://charachoupison.github.io/finy/"
 # Nombre d'appareils maximum : protège la base si quelqu'un essaie de la remplir.
