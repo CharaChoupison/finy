@@ -71,9 +71,15 @@ Dans `wrangler.toml`, section `[vars]` (puis `npm run deploy`) :
 
 | Variable | Rôle |
 | --- | --- |
-| `ALLOWED_ORIGINS` | Sites autorisés, séparés par des virgules (ex. ajouter l'adresse Netlify de la bêta) |
 | `VAPID_SUBJECT` | Contact transmis aux services de push (une adresse `https://` ou `mailto:`) |
 | `MAX_DEVICES` | Nombre d'appareils maximum |
+
+Les adresses de Finy autorisées à parler au serveur (`ALLOWED_ORIGINS`, séparées par des virgules, sans `/` à la fin) sont un **secret** : Finy est servie depuis Celestia, et son adresse de tailnet n'a pas à être publiée dans ce dépôt public. Pour les changer :
+
+```bash
+npx wrangler secret put ALLOWED_ORIGINS
+# colle par exemple : https://celestia.<ton-tailnet>.ts.net:8444
+```
 
 L'heure des rappels (9 h) se règle avec `PUSH_HOUR` dans `app.js`.
 
