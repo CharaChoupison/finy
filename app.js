@@ -1,4 +1,4 @@
-/* Finy — web app. Toutes les données restent dans le navigateur (localStorage). */
+/* Finy — web app. Les données sont gardées dans le navigateur (localStorage), et synchronisées avec le serveur Finy de Celestia si tu l'actives. */
 (function () {
   'use strict';
 
@@ -8,7 +8,7 @@
   var TEST = window.FINY_TEST || null;
   var STORE_KEY = TEST ? 'finy:test' : 'finy:v1';
   // Affichée en bas des Réglages. À incrémenter avec CACHE dans sw.js à chaque mise à jour.
-  var APP_VERSION = 32;
+  var APP_VERSION = 33;
   // Serveur de rappels en arrière-plan (dossier push-server/). Vide : les rappels ne partent qu'à
   // l'ouverture de Finy. L'adresse doit aussi figurer dans connect-src (CSP de index.html).
   var PUSH_URL = 'https://finy-push.finy-push.workers.dev';
@@ -274,6 +274,7 @@
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
       schedulePushSync();
+      scheduleSync();
       return true;
     } catch (e) {
       toast("Impossible d'enregistrer sur cet appareil");
@@ -1754,13 +1755,23 @@
         : 'Les rappels sont vérifiés quand tu ouvres Finy. Sur iPhone, ils fonctionnent une fois Finy ajoutée à l\'écran d\'accueil.')
       : 'Les notifications ne sont pas disponibles ici. Sur iPhone, ajoute d\'abord Finy à l\'écran d\'accueil (Partager › Sur l\'écran d\'accueil), puis ouvre-la depuis son icône.') + '</p></section>';
 
+    if (!TEST) {
+      html += '<section class="section" style="gap:12px" id="synchro"><h2 class="heading">Synchronisation</h2><div class="group">' +
+        (syncOn()
+          ? '<button type="button" class="row" data-action="sync-now">' + icon('refresh') + '<span class="row-main"><span>Synchroniser maintenant</span><span class="caption">' + esc(syncCaption()) + '</span></span></button>' +
+            '<button type="button" class="row row-link" data-action="sync-off">Arrêter sur cet appareil</button>'
+          : '<button type="button" class="row" data-action="sync-setup">' + icon('refresh') + '<span class="row-main"><span>Synchroniser mes appareils</span><span class="caption">Les mêmes données sur ton Mac et ton iPhone</span></span>' + icon('right', 'chev') + '</button>') +
+        '</div><p class="caption">' + (syncOn()
+          ? 'Ton budget est copié sur ton serveur Celestia, accessible seulement par tes appareils (Tailscale). Les rappels en arrière-plan se règlent sur chaque appareil.'
+          : 'Avec Tailscale allumé, Finy garde ton budget sur ton serveur Celestia et le met à jour sur chacun de tes appareils.') + '</p></section>';
+    }
     html += '<section class="section" style="gap:12px"><h2 class="heading">Données</h2><div class="group">' +
       '<button type="button" class="row" data-action="export">' + icon('download') + '<span class="row-main">Exporter une sauvegarde</span>' + icon('right', 'chev') + '</button>' +
       '<label class="row" style="cursor:pointer">' + icon('upload') + '<span class="row-main">Importer une sauvegarde</span>' + icon('right', 'chev') + '<input type="file" accept="application/json,.json" class="sr-only" data-input="import"></label>' +
       '<button type="button" class="row" data-action="backups">' + icon('refresh') + '<span class="row-main"><span>Copies automatiques</span><span class="caption">Revenir à une version d\'avant</span></span>' + icon('right', 'chev') + '</button>' +
       '<button type="button" class="row" data-action="ob-again">' + icon('sliders') + '<span class="row-main">Refaire la configuration guidée</span>' + icon('right', 'chev') + '</button>' +
       '<button type="button" class="row" data-action="reload">' + icon('refresh') + '<span class="row-main">Recharger Finy</span>' + icon('right', 'chev') + '</button>' +
-      '</div><p class="caption">Ton budget, ton profil et ton thème restent sur cet appareil. ' +
+      '</div><p class="caption">' + (syncOn() ? 'Ton budget est aussi gardé sur cet appareil. ' : 'Ton budget, ton profil et ton thème restent sur cet appareil. ') +
       (storageState === 'persisted' ? 'Le navigateur les garde même quand il manque de place. '
         : storageState === 'best-effort' ? 'Le navigateur peut les effacer s\'il manque de place : ajoute Finy à l\'écran d\'accueil. ' : '') +
       'Exporte une sauvegarde pour les retrouver ailleurs.</p></section>';
@@ -2402,6 +2413,266 @@
     reader.readAsText(file);
   }
 
+  // ---------- Synchronisation entre appareils ----------
+
+  // Finy hébergée sur Celestia garde une copie du budget (api/sync) pour que le Mac et l'iPhone voient
+  // les mêmes données. Chaque appareil reste « hors ligne d'abord » : il enregistre chez lui, puis
+  // fusionne avec le serveur quand il peut. La fusion se fait élément par élément, à trois versions :
+  // la dernière version synchronisée (base), celle de l'appareil et celle du serveur. Ce qui n'a changé
+  // que d'un côté est repris ; si le même élément a changé des deux côtés, la version de cet appareil gagne.
+  var SYNC_STORE = TEST ? 'finy:test-sync' : 'finy:sync';
+  var SYNC_BASE = SYNC_STORE + ':base';
+  var SYNC_URL = 'api/sync';
+  var SYNC_LISTS = ['categories', 'subs', 'goals', 'incomes', 'expenses'];
+  var syncCfg = loadSyncCfg();
+  var syncBusy = false, syncAgain = false, syncTimer = null, syncPending = null;
+
+  function loadSyncCfg() {
+    try {
+      var c = JSON.parse(localStorage.getItem(SYNC_STORE)) || {};
+      return { token: typeof c.token === 'string' ? c.token : '', rev: Number.isInteger(c.rev) ? c.rev : 0, last: c.last || null, error: c.error || null };
+    } catch (e) { return { token: '', rev: 0, last: null, error: null }; }
+  }
+
+  function saveSyncCfg() {
+    try { localStorage.setItem(SYNC_STORE, JSON.stringify(syncCfg)); } catch (e) { /* retenté à la prochaine synchro */ }
+  }
+
+  function loadSyncBase() {
+    try { return JSON.parse(localStorage.getItem(SYNC_BASE)); } catch (e) { return null; }
+  }
+
+  function saveSyncBase(doc) {
+    try { localStorage.setItem(SYNC_BASE, JSON.stringify(doc)); } catch (e) { /* la prochaine fusion reprendra tout */ }
+  }
+
+  function syncOn() { return !TEST && !!syncCfg.token; }
+
+  // Ce qui est partagé entre appareils : tout, sauf ce qui est propre à cet appareil (rappels déjà
+  // affichés, abonnement aux rappels en arrière-plan, parcours guidé en cours, dates d'export).
+  function syncShared(s) {
+    var d = JSON.parse(JSON.stringify(s));
+    delete d.notified;
+    delete d.onboarding;
+    d.settings.reminders.background = false;
+    d.meta.backupSnooze = null;
+    d.meta.lastExport = null;
+    return d;
+  }
+
+  // Remet les réglages propres à cet appareil sur des données venues du serveur.
+  function withLocalParts(doc) {
+    var next = merge(defaults(), doc);
+    next.notified = state.notified;
+    next.onboarding = state.onboarding;
+    next.settings.reminders.background = state.settings.reminders.background;
+    next.meta.backupSnooze = state.meta.backupSnooze;
+    next.meta.lastExport = state.meta.lastExport;
+    return next;
+  }
+
+  // Comparaison qui ne dépend pas de l'ordre des clés.
+  function canon(v) {
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+    return v === undefined ? 'u' : JSON.stringify(v);
+  }
+
+  function same(a, b) { return canon(a) === canon(b); }
+
+  // Une valeur : si un seul côté a changé depuis la base, on prend ce changement ; sinon cet appareil gagne.
+  // Un élément supprimé d'un côté mais modifié de l'autre est gardé (on ne perd pas une modification).
+  function pick3(b, l, r) {
+    if (same(l, b)) return r;
+    if (same(r, b)) return l;
+    return l !== undefined ? l : r;
+  }
+
+  function byId(list) {
+    var o = {};
+    (list || []).forEach(function (x) { if (x && x.id != null) o[x.id] = x; });
+    return o;
+  }
+
+  function mergeList(b, l, r) {
+    var bi = byId(b), li = byId(l), ri = byId(r);
+    var order = [];
+    (l || []).concat(r || []).forEach(function (x) { if (x && x.id != null && order.indexOf(x.id) < 0) order.push(x.id); });
+    Object.keys(bi).forEach(function (id) { if (order.indexOf(id) < 0) order.push(id); });
+    return order.map(function (id) { return pick3(bi[id], li[id], ri[id]); }).filter(function (x) { return x !== undefined; });
+  }
+
+  function mergeMap(b, l, r) {
+    b = b || {}; l = l || {}; r = r || {};
+    var out = {};
+    Object.keys(l).concat(Object.keys(r), Object.keys(b)).forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(out, k)) return;
+      var v = pick3(b[k], l[k], r[k]);
+      if (v !== undefined) out[k] = v;
+    });
+    return out;
+  }
+
+  function merge3(b, l, r) {
+    b = b || {};
+    var out = {};
+    Object.keys(l).concat(Object.keys(r)).forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(out, k)) return;
+      if (SYNC_LISTS.indexOf(k) >= 0) out[k] = mergeList(b[k], l[k], r[k]);
+      else if (['profile', 'meta', 'rules', 'history', 'settings'].indexOf(k) >= 0) out[k] = mergeMap(b[k], l[k], r[k]);
+      else {
+        var v = pick3(b[k], l[k], r[k]);
+        if (v !== undefined) out[k] = v;
+      }
+    });
+    return out;
+  }
+
+  function syncApi(method, body, token) {
+    return fetch(SYNC_URL, {
+      method: method,
+      cache: 'no-store',
+      headers: Object.assign({ Authorization: 'Bearer ' + (token || syncCfg.token) }, body ? { 'Content-Type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (res) {
+      if (res.status === 401) throw new Error('token');
+      if (res.status === 503) throw new Error('off');
+      if (res.status === 429) throw new Error('wait');
+      if (!res.ok && res.status !== 409) throw new Error('server');
+      return res.json().then(function (j) { return { status: res.status, body: j }; });
+    }, function () { throw new Error('network'); });
+  }
+
+  function scheduleSync(delay) {
+    if (!syncOn()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(runSync, delay == null ? 1500 : delay);
+  }
+
+  // Remplace les données de l'appareil par la version fusionnée, en gardant ce qui a été noté pendant l'échange.
+  function applySynced(doc, rev, sentLocal) {
+    saveSyncBase(doc);
+    syncCfg.rev = rev;
+    syncCfg.last = new Date().toISOString();
+    syncCfg.error = null;
+    saveSyncCfg();
+    var now = syncShared(state);
+    var target = same(now, sentLocal) ? doc : merge3(sentLocal, now, doc);
+    if (!same(target, now)) {
+      state = withLocalParts(target);
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* gardé en mémoire */ }
+      schedulePushSync();
+      applyTheme();
+      if (obEl.hidden) render();
+    } else if (currentRoute() === 'reglages') render();
+    if (!same(target, doc)) scheduleSync(500);
+  }
+
+  function syncRound(remote, tries) {
+    var local = syncShared(state);
+    var remoteDoc = remote.data ? syncShared(merge(defaults(), remote.data)) : null;
+    var doc = remoteDoc ? merge3(loadSyncBase(), local, remoteDoc) : local;
+    if (remoteDoc && same(doc, remoteDoc)) return applySynced(doc, remote.rev, local);
+    return syncApi('PUT', { baseRev: remote.rev, data: doc }).then(function (res) {
+      if (res.status === 409) {
+        if (tries >= 3) throw new Error('busy');
+        return syncRound(res.body, tries + 1);
+      }
+      applySynced(doc, res.body.rev, local);
+    });
+  }
+
+  function runSync() {
+    if (!syncOn()) return Promise.resolve();
+    if (syncBusy) { syncAgain = true; return Promise.resolve(); }
+    if (navigator.onLine === false) return Promise.resolve();
+    syncBusy = true;
+    return syncApi('GET').then(function (res) { return syncRound(res.body, 0); }).catch(function (e) {
+      syncCfg.error = e.message;
+      saveSyncCfg();
+      if (currentRoute() === 'reglages') render();
+    }).then(function () {
+      syncBusy = false;
+      if (syncAgain) { syncAgain = false; scheduleSync(300); }
+    });
+  }
+
+  var SYNC_ERRORS = {
+    token: 'Code refusé : vérifie le code de synchronisation',
+    off: 'La synchronisation n\'est pas activée sur le serveur',
+    network: 'Serveur injoignable : Tailscale est-il allumé ?',
+    wait: 'Trop d\'essais : réessaie dans quelques minutes',
+    busy: 'Le serveur était occupé : nouvel essai bientôt',
+    server: 'Le serveur a eu un problème : nouvel essai bientôt'
+  };
+
+  function syncSetup() {
+    openSheet('Synchroniser tes appareils',
+      '<p class="caption">Colle le code de synchronisation (il est dans <code>/etc/finy/env</code> sur Celestia, ou dans ton gestionnaire de mots de passe). Il est gardé sur cet appareil seulement.</p>' +
+      '<div class="field"><label for="sync-token">Code de synchronisation</label><input id="sync-token" name="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required></div>',
+      'Continuer', function (data) {
+        var token = String(data.token || '').trim();
+        if (token.length < 32) return 'Ce code est trop court : copie-le en entier.';
+        syncApi('GET', null, token).then(function (res) {
+          if (!res.body.data) return syncStart(token, res.body, 'local');
+          syncPending = { token: token, remote: res.body };
+          openSheet('Il y a déjà des données sur le serveur',
+            '<p class="caption">Un autre appareil a déjà envoyé son budget. Choisis la version à garder pour démarrer. L\'autre reste dans les copies automatiques de cet appareil, au cas où.</p>',
+            'Récupérer celles du serveur', function () { syncStart(syncPending.token, syncPending.remote, 'server'); },
+            '<button type="button" class="btn btn-block" data-action="sync-keep-local">Garder celles de cet appareil</button>');
+        }).catch(function (e) { toast(SYNC_ERRORS[e.message] || SYNC_ERRORS.server); });
+      });
+  }
+
+  // Premier branchement de cet appareil : on part d'une seule version, choisie par toi.
+  function syncStart(token, remote, keep) {
+    syncPending = null;
+    closeSheet();
+    takeBackup('sync').then(function () {
+      syncCfg = { token: token, rev: remote.rev, last: null, error: null };
+      if (keep === 'server') {
+        var doc = syncShared(merge(defaults(), remote.data));
+        state = withLocalParts(doc);
+        state.meta.onboarded = state.meta.onboarded || iso(today());
+        state.onboarding = null;
+        obClose();
+        saveSyncBase(doc);
+        saveSyncCfg();
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* gardé en mémoire */ }
+        schedulePushSync(); applyTheme(); render();
+        toast('Synchronisation activée');
+        return;
+      }
+      // Garder cet appareil : la base est la version du serveur, que l'on remplace entièrement.
+      var mine = syncShared(state);
+      syncApi('PUT', { baseRev: remote.rev, data: mine }).then(function (res) {
+        if (res.status === 409) throw new Error('busy');
+        saveSyncCfg();
+        applySynced(mine, res.body.rev, mine);
+        toast('Synchronisation activée');
+      }).catch(function (e) {
+        syncCfg = { token: '', rev: 0, last: null, error: null };
+        toast(SYNC_ERRORS[e.message] || SYNC_ERRORS.server);
+      });
+    });
+  }
+
+  function syncOff() {
+    if (!window.confirm('Arrêter la synchronisation sur cet appareil ?\nTes données restent ici, et sur le serveur.')) return;
+    clearTimeout(syncTimer);
+    syncCfg = { token: '', rev: 0, last: null, error: null };
+    try { localStorage.removeItem(SYNC_STORE); localStorage.removeItem(SYNC_BASE); } catch (e) { /* rien à effacer */ }
+    render();
+    toast('Synchronisation arrêtée sur cet appareil');
+  }
+
+  function syncCaption() {
+    if (syncCfg.error) return SYNC_ERRORS[syncCfg.error] || SYNC_ERRORS.server;
+    if (!syncCfg.last) return 'En attente de la première synchronisation';
+    var mins = Math.round((Date.now() - new Date(syncCfg.last).getTime()) / 60000);
+    return 'Synchronisée ' + (mins < 1 ? 'à l\'instant' : mins < 60 ? 'il y a ' + mins + ' min' : 'le ' + new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(syncCfg.last)));
+  }
+
   // ---------- Stockage protégé et copies automatiques ----------
 
   // Demande au navigateur de ne pas effacer les données quand il manque de place (stockage « persistant »).
@@ -2426,7 +2697,7 @@
   // si quelque chose a changé depuis la dernière copie), et une juste avant ce qui remplace beaucoup de
   // données (import, restauration, configuration, « Et si… »).
   // Elles protègent d'une erreur, pas d'un Safari vidé : l'export reste la vraie sauvegarde.
-  var BACKUP_WHY = { auto: 'Copie du jour', import: 'Avant l\'import d\'une sauvegarde', restore: 'Avant une restauration', guide: 'Avant la configuration guidée', whatif: 'Avant « Et si… »' };
+  var BACKUP_WHY = { auto: 'Copie du jour', import: 'Avant l\'import d\'une sauvegarde', restore: 'Avant une restauration', guide: 'Avant la configuration guidée', whatif: 'Avant « Et si… »', sync: 'Avant la première synchronisation' };
 
   function backupList() {
     return kv('readonly', function (st) { return st.get('backups'); }).then(function (l) { return Array.isArray(l) ? l : []; }, function () { return []; });
@@ -3175,6 +3446,10 @@
       case 'remove-photo':
         state.profile.photo = null;
         save(); return render();
+      case 'sync-setup': return syncSetup();
+      case 'sync-keep-local': return syncPending && syncStart(syncPending.token, syncPending.remote, 'local');
+      case 'sync-now': syncCfg.error = null; render(); return runSync().then(function () { if (!syncCfg.error) toast('Synchronisée'); });
+      case 'sync-off': return syncOff();
       case 'export': return exportData();
       case 'reload': return location.reload();
     }
@@ -3250,8 +3525,11 @@
     lastScrollY = y;
   }, { passive: true });
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') { render(); checkReminders(); }
+    if (document.visibilityState === 'visible') { render(); checkReminders(); scheduleSync(300); }
   });
+  window.addEventListener('online', function () { scheduleSync(300); });
+  // Pendant que Finy est ouverte, on regarde toutes les minutes si un autre appareil a changé quelque chose.
+  setInterval(function () { if (document.visibilityState === 'visible') scheduleSync(0); }, 60000);
   if (window.matchMedia) {
     var mq = window.matchMedia('(prefers-color-scheme: dark)');
     if (mq.addEventListener) mq.addEventListener('change', render);
@@ -4104,6 +4382,7 @@
   checkReminders();
   protectStorage();
   takeBackup('auto');
+  scheduleSync(800);
 
   // Raccourcis de l'icône (appui long sur Android, menu de l'app installée sur ordinateur) : ?action=depense…
   var startAction = new URLSearchParams(location.search).get('action');
@@ -4124,7 +4403,7 @@
       goalPlan: goalPlan, totals: totals, forecast: forecast, spentIn: spentIn, carryIn: carryIn, catCost: catCost,
       findRecurring: findRecurring, parseCsv: parseCsv, parseDate: parseDate, parseMoney: parseMoney,
       cleanLabel: cleanLabel, knownService: knownService, guessCat: guessCat, shopKey: shopKey,
-      frequentAmounts: frequentAmounts, readInvoice: readInvoice
+      frequentAmounts: frequentAmounts, readInvoice: readInvoice, merge3: merge3, syncShared: syncShared
     };
   }
 
