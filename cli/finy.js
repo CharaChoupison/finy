@@ -146,7 +146,12 @@ function config(args) {
     // « -w » en dernier : c'est security qui demande le code, il ne passe ni par l'historique ni par ce programme.
     const r = spawnSync('security', ['add-generic-password', '-U', '-a', os.userInfo().username, '-s', lib.KEYCHAIN_SERVICE, '-l', 'Finy (code de synchro)', '-w'], { stdio: 'inherit' });
     if (r.status !== 0) throw new lib.FinyError('Le code n\'a pas été enregistré.', 3);
-    console.log('Code rangé dans le trousseau (service « ' + lib.KEYCHAIN_SERVICE + ' »).');
+    // Un code collé en même temps que d'autres commandes peut être remplacé par la ligne suivante : on vérifie.
+    const saved = lib.readKeychainToken();
+    if (saved.length < 32) {
+      throw new lib.FinyError('Le code enregistré ne fait que ' + saved.length + ' caractères (il en faut 64) : relance « finy config --code » seule, et colle le code en entier deux fois.', 3);
+    }
+    console.log('Code rangé dans le trousseau (service « ' + lib.KEYCHAIN_SERVICE + ' », ' + saved.length + ' caractères).');
   }
   if (args.url === undefined && !args.code) {
     let token = false;

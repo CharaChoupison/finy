@@ -36,15 +36,17 @@ function writeConfigFile(cfg) {
 
 // Le code de synchro : variable FINY_SYNC_TOKEN, sinon le trousseau macOS (service « finy-sync »).
 // Il n'est jamais écrit dans un fichier ni affiché.
+function readKeychainToken() {
+  if (process.platform !== 'darwin') return '';
+  try {
+    return execFileSync('security', ['find-generic-password', '-a', os.userInfo().username, '-s', KEYCHAIN_SERVICE, '-w'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch (e) { return ''; /* pas dans le trousseau */ }
+}
+
 function readToken() {
   if (process.env.FINY_SYNC_TOKEN) return process.env.FINY_SYNC_TOKEN.trim();
-  if (process.platform === 'darwin') {
-    try {
-      return execFileSync('security', ['find-generic-password', '-a', os.userInfo().username, '-s', KEYCHAIN_SERVICE, '-w'],
-        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    } catch (e) { /* pas dans le trousseau */ }
-  }
-  return '';
+  return readKeychainToken();
 }
 
 function loadConfig() {
@@ -54,7 +56,7 @@ function loadConfig() {
     throw new FinyError('L\'adresse de Finy doit commencer par https:// (ou être http://127.0.0.1 en local).', 3);
   }
   const token = readToken();
-  if (token.length < 32) throw new FinyError('Code de synchro introuvable : lance « finy config --code » (trousseau macOS) ou définis FINY_SYNC_TOKEN.', 3);
+  if (token.length < 32) throw new FinyError((token ? 'Code de synchro trop court (' + token.length + ' caractères au lieu de 64)' : 'Code de synchro introuvable') + ' : lance « finy config --code » (trousseau macOS) ou définis FINY_SYNC_TOKEN.', 3);
   return { url, token };
 }
 
@@ -460,6 +462,6 @@ async function read(cfg, command, args, opts) {
 }
 
 module.exports = {
-  FinyError, READS, WRITES, read, write, loadConfig, readConfigFile, writeConfigFile, CONFIG_FILE, STATE_DIR,
+  FinyError, READS, WRITES, readKeychainToken, read, write, loadConfig, readConfigFile, writeConfigFile, CONFIG_FILE, STATE_DIR,
   KEYCHAIN_SERVICE, MAX_AMOUNT, FREQ_OUT, view
 };
