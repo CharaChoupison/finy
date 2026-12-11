@@ -23,7 +23,7 @@ const MAX_BODY = 8 * 1024 * 1024; // les logos d'abonnements sont gardés en ima
 const VERSION_FILE = process.env.FINY_VERSION_FILE || path.join(ROOT, '..', 'VERSION');
 
 // Seuls ces fichiers et dossiers de l'app sont servis (pas server/, deploy/, push-server/…).
-const PUBLIC = ['index.html', 'styles.css', 'app.js', 'sw.js', 'manifest.webmanifest', 'icons/', 'vendor/'];
+const PUBLIC = ['index.html', 'styles.css', 'core.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'icons/', 'vendor/'];
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
