@@ -1,0 +1,77 @@
+# `finy` : Finy en ligne de commande
+
+Une commande pour lire et modifier ton budget Finy depuis le terminal du Mac, pour toi et pour Claude
+(Claude Code ou Cowork). Elle passe par la synchro de Finy sur Celestia, dans ton tailnet : rien n'est
+exposé sur internet, il n'y a ni serveur à installer ni OAuth.
+
+```
+Toi ou Claude (terminal du Mac)
+        │  finy resume / finy ajouter-depense …
+        ▼
+  cli/finy.js ── calculs de core.js (les mêmes que l'app)
+        │  HTTPS dans le tailnet, code de synchro
+        ▼
+  Finy sur Celestia : GET / PUT /api/sync
+        │
+        ▼
+  Tes appareils récupèrent les changements à leur prochaine synchro
+```
+
+## Installation (une fois)
+
+Il faut Node.js 18 ou plus sur le Mac, Tailscale allumé et la synchro active dans Finy.
+
+```sh
+sh cli/installer.sh                                    # crée le lien ~/.local/bin/finy
+finy config --url https://<celestia>.<tailnet>.ts.net:8444
+finy config --code                                     # colle le code de synchro : il va dans le trousseau macOS
+finy resume                                            # pour vérifier
+```
+
+Le code de synchro est la valeur de `FINY_SYNC_TOKEN` dans `/etc/finy/env` sur Celestia (ou dans ton
+gestionnaire de mots de passe). Il est lu dans le trousseau (service `finy-sync`) ou dans la variable
+`FINY_SYNC_TOKEN`, jamais écrit dans un fichier ni affiché. L'adresse est gardée dans `~/.config/finy/config.json`.
+
+## Commandes
+
+| Commande | Ce qu'elle fait |
+| --- | --- |
+| `finy resume` | Ce qu'il te reste ce mois-ci, par jour, et la répartition |
+| `finy abonnements [--charges \| --tous]` | Abonnements (ou charges fixes), total mensualisé, prochain prélèvement |
+| `finy epargne` | Épargne fixe et objectifs : progression, montant par mois, reste à verser |
+| `finy enveloppes` | Budget, dépensé et reste de chaque enveloppe |
+| `finy depenses [--du D] [--au D] [--enveloppe N \| --hors-enveloppe] [--limite N]` | Dépenses (par défaut le mois budgétaire en cours, 50 au plus, 200 maximum) |
+| `finy revenus [--mois AAAA-MM]` | Salaire et revenus en plus |
+| `finy ajouter-depense MONTANT (--enveloppe N \| --hors-enveloppe) [--date D] [--note T]` | Note une dépense |
+| `finy modifier-depense ID …` | Corrige une dépense |
+| `finy ajouter-revenu MONTANT --nom N [--mois AAAA-MM]` | Ajoute un revenu en plus du salaire |
+| `finy modifier-revenu ID …` | Corrige un revenu |
+| `finy ajouter-abonnement MONTANT --nom N --jour J [--frequence F] [--charge] …` | Ajoute un abonnement ou une charge fixe |
+| `finy modifier-abonnement NOM\|ID [--montant M] [--pause \| --reprendre] …` | Modifie un abonnement (la pause remplace la suppression) |
+| `finy verser OBJECTIF MONTANT` / `finy retirer OBJECTIF MONTANT` | Versement ou retrait sur un objectif |
+
+`finy aide` donne toutes les options. `--json` renvoie du JSON (c'est ce qu'utilise Claude), `--simuler` montre
+l'avant / après sans rien envoyer.
+
+## Garde-fous
+
+- **Pas de suppression**, une seule chose modifiée par commande, pas de modification « par filtre ».
+- **Validation** : montants > 0 avec 2 décimales au plus et 10 000 € maximum par opération (`FINY_MAX_MONTANT`),
+  dates réelles à moins d'un an (passé ou futur), enveloppes, abonnements et objectifs qui existent (par id ou nom
+  exact ; deux éléments du même nom : l'id est exigé), textes limités et nettoyés, catégories de la liste de Finy.
+- **Même nettoyage que l'app** : avant l'envoi, la modification passe par `merge()` de `core.js`. Si l'app ne la
+  garderait pas telle quelle, rien n'est envoyé.
+- **Conflits** : la commande envoie la révision qu'elle a lue. Si un appareil a synchronisé entre-temps, elle relit
+  et recommence (3 essais) : rien n'est écrasé. Si le même élément est modifié au même moment sur un appareil hors
+  ligne, c'est l'appareil qui gagne à sa prochaine synchro (règle habituelle de Finy).
+- **Journal et copies** : chaque modification est notée dans `~/.local/state/finy/journal.jsonl` (avant, après,
+  révisions), avec une copie du budget d'avant dans `~/.local/state/finy/copies/` (10 gardées). Le serveur garde
+  aussi sa copie quotidienne.
+- **Retrait d'épargne** : il baisse « Déjà de côté » sans toucher aux versements (toujours positifs dans Finy).
+
+Codes de sortie : 0 réussi, 1 demande refusée (validation), 2 serveur ou réseau, 3 configuration.
+
+## Tests
+
+`node --test tests/cli.test.js` (Node 22 ou plus) lance le vrai serveur Finy sur un port local avec des données
+temporaires, puis vérifie lectures, écritures, garde-fous, conflits et sortie de la commande.
