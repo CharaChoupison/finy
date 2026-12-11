@@ -253,3 +253,142 @@ test('cli : texte lisible avec avant / après', () => {
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /montant\s+14\.99 → 15\.99/);
 });
+
+// ---------- Objectifs, épargne fixe, enveloppes, salaire ----------
+
+test('ajouter-objectif : date cible, par mois, sans échéance', async () => {
+  const sim = await lib.write(cfg, 'ajouter-objectif', { _: ['Japon'], cible: '3000', 'date-cible': '2027-11-15', deja: '200' }, { simulate: true, now: NOW });
+  assert.equal(sim.simulation, true);
+  assert.deepEqual({ open: sim.apres.open, months: sim.apres.months, start: sim.apres.start, saved: sim.apres.saved }, { open: false, months: 12, start: '2026-11', saved: 200 });
+  assert.ok(sim.impact.libre.apres < sim.impact.libre.avant);
+  const p = await lib.write(cfg, 'ajouter-objectif', { _: ['Permis'], cible: '1500', 'par-mois': '100' });
+  assert.deepEqual({ open: p.apres.open, monthly: p.apres.monthly }, { open: true, monthly: 100 });
+  const o = await lib.write(cfg, 'ajouter-objectif', { _: ['Coussin'], cible: '2000' });
+  assert.deepEqual({ open: o.apres.open, monthly: o.apres.monthly }, { open: true, monthly: 0 });
+  const e = await lib.read(cfg, 'epargne', { _: [] });
+  assert.deepEqual(e.objectifs.map((g) => g.nom).sort(), ['Coussin', 'Permis', 'Voiture']);
+});
+
+test('modifier-objectif : cible, nom, archiver puis réactiver', async () => {
+  const m = await lib.write(cfg, 'modifier-objectif', { _: ['voiture'], cible: '4000', nom: 'Voiture neuve' }, { now: NOW });
+  assert.equal(m.avant.target, 3000);
+  assert.equal(m.apres.target, 4000);
+  assert.equal(m.apres.name, 'Voiture neuve');
+  const a = await lib.write(cfg, 'modifier-objectif', { _: ['Voiture neuve'], archiver: true });
+  assert.equal(a.etat, 'archivé');
+  let e = await lib.read(cfg, 'epargne', { _: [] });
+  assert.equal(e.objectifs.length, 0);
+  assert.equal(e.archives[0].nom, 'Voiture neuve');
+  assert.equal(e.totalDejaDeCote, 0);
+  // Gardé par l'app (merge) dans la liste des archivés.
+  assert.equal(Core.merge(null, (await remote()).data).archivedGoals[0].id, 'g1');
+  await assert.rejects(lib.write(cfg, 'verser', { _: ['Voiture neuve', '10'] }), /Introuvable/);
+  const r = await lib.write(cfg, 'modifier-objectif', { _: ['g1'], reactiver: true });
+  assert.equal(r.etat, 'réactivé');
+  e = await lib.read(cfg, 'epargne', { _: [] });
+  assert.equal(e.objectifs[0].id, 'g1');
+  assert.equal(e.archives.length, 0);
+});
+
+test('modifier-epargne-fixe : impact sur libre et par jour', async () => {
+  const sim = await lib.write(cfg, 'modifier-epargne-fixe', { _: ['150'] }, { simulate: true, now: NOW });
+  assert.deepEqual(sim.avant, { savings: 100 });
+  assert.deepEqual(sim.apres, { savings: 150 });
+  assert.equal(Math.round((sim.impact.libre.avant - sim.impact.libre.apres) * 100) / 100, 50);
+  assert.ok(sim.impact.parJour.apres < sim.impact.parJour.avant);
+  const w = await lib.write(cfg, 'modifier-epargne-fixe', { _: ['0'] });
+  assert.equal(w.apres.savings, 0);
+  assert.equal((await remote()).data.savings, 0);
+});
+
+test('modifier-salaire : montant et jour de paie', async () => {
+  const w = await lib.write(cfg, 'modifier-salaire', { _: ['1300'], 'jour-de-paie': '10' });
+  assert.deepEqual(w.avant, { salary: 1200, payday: 1 });
+  assert.deepEqual(w.apres, { salary: 1300, payday: 10 });
+  const r = await lib.read(cfg, 'resume', { _: [] }, { now: NOW });
+  assert.equal(r.periode.debut, '2026-10-10');
+  const d = await lib.write(cfg, 'modifier-salaire', { _: [], 'jour-de-paie': '1' });
+  assert.deepEqual(d.apres, { salary: 1300, payday: 1 });
+});
+
+test('enveloppes : ajouter, modifier, report, archiver, réactiver', async () => {
+  const a = await lib.write(cfg, 'ajouter-enveloppe', { _: ['Cadeaux'], budget: '40', report: true }, { now: NOW });
+  assert.deepEqual({ amount: a.apres.amount, carry: a.apres.carry, carryFrom: a.apres.carryFrom }, { amount: 40, carry: true, carryFrom: '2026-11' });
+  const m = await lib.write(cfg, 'modifier-enveloppe', { _: ['cadeaux'], budget: '50', 'sans-report': true });
+  assert.deepEqual({ amount: m.apres.amount, carry: m.apres.carry, carryFrom: m.apres.carryFrom }, { amount: 50, carry: false, carryFrom: null });
+  const ar = await lib.write(cfg, 'modifier-enveloppe', { _: ['Cadeaux'], archiver: true });
+  assert.equal(ar.etat, 'archivé');
+  const env = await lib.read(cfg, 'enveloppes', { _: [] });
+  assert.ok(!env.enveloppes.some((c) => c.nom === 'Cadeaux'));
+  assert.equal(env.archivees[0].nom, 'Cadeaux');
+  await assert.rejects(lib.write(cfg, 'ajouter-depense', { _: ['5'], enveloppe: 'Cadeaux' }), /Introuvable/);
+  await assert.rejects(lib.write(cfg, 'ajouter-enveloppe', { _: ['cadeaux'], budget: '10' }), /déjà/);
+  const re = await lib.write(cfg, 'modifier-enveloppe', { _: ['Cadeaux'], reactiver: true });
+  assert.equal(re.etat, 'réactivé');
+  const cats = await lib.read(cfg, 'categories', { _: [] });
+  assert.ok(cats.enveloppes.some((c) => c.nom === 'Cadeaux'));
+  assert.ok(cats.abonnements.includes('Streaming'));
+  assert.ok(cats.charges.includes('Logement'));
+});
+
+test('enveloppe avec des dépenses ce mois-ci : archivage refusé', async () => {
+  const data = seed();
+  data.expenses[0].date = todayIso;
+  await put(data);
+  await assert.rejects(lib.write(cfg, 'modifier-enveloppe', { _: ['Alimentation'], archiver: true }), /mois prochain/);
+});
+
+test('archiver : refusé si l\'app déployée est trop ancienne', async () => {
+  const realFetch = global.fetch;
+  global.fetch = async (url, init) => (String(url).endsWith('/health')
+    ? new Response(JSON.stringify({ ok: true, version: 'V0.34 (abc)' }))
+    : realFetch(url, init));
+  try {
+    await assert.rejects(lib.write(cfg, 'modifier-objectif', { _: ['Voiture'], archiver: true }), /V0\.35/);
+  } finally { global.fetch = realFetch; }
+});
+
+test('nouvelles commandes : noms ambigus, montants négatifs ou nuls refusés', async () => {
+  const data = seed();
+  data.goals.push(Object.assign({}, data.goals[0], { id: 'g2', name: 'VOITURE' }));
+  data.categories.push({ id: 'c3', name: 'essence', amount: 20, carry: false, carryFrom: null });
+  await put(data);
+  const before = await remote();
+  const bad = [
+    ['modifier-objectif', { _: ['Voiture'], cible: '10' }, /Plusieurs éléments/],
+    ['modifier-enveloppe', { _: ['Essence'], budget: '10' }, /Plusieurs éléments/],
+    ['ajouter-objectif', { _: ['Neuf'], cible: '-5' }, /nombre positif/],
+    ['ajouter-objectif', { _: ['Neuf'], cible: '0' }, /supérieur à 0/],
+    ['ajouter-objectif', { _: ['Neuf'] }, /cible/],
+    ['ajouter-objectif', { _: ['Neuf'], cible: '100', 'par-mois': '10', 'date-cible': '2027-01-01' }, /pas les deux/],
+    ['ajouter-objectif', { _: ['Neuf'], cible: '100', 'date-cible': '2020-01-01' }, /après le mois/],
+    ['ajouter-objectif', { _: ['Neuf'], cible: '100', deja: '-1' }, /nombre positif/],
+    ['modifier-epargne-fixe', { _: ['-10'] }, /nombre positif/],
+    ['modifier-salaire', { _: ['0'] }, /supérieur à 0/],
+    ['modifier-salaire', { _: ['1000'], 'jour-de-paie': '31' }, /entre 1 et 28/],
+    ['modifier-salaire', { _: [] }, /Indique le salaire/],
+    ['ajouter-enveloppe', { _: ['Neuve'], budget: '0' }, /supérieur à 0/],
+    ['ajouter-enveloppe', { _: ['Neuve'], budget: '-3' }, /nombre positif/],
+    ['modifier-enveloppe', { _: ['c1'], report: true, 'sans-report': true }, /pas les deux/],
+    ['modifier-enveloppe', { _: ['c1'], archiver: true, reactiver: true }, /pas les deux/],
+    ['modifier-objectif', { _: ['g1'], deja: '5' }, /verser/]
+  ];
+  for (const [cmd, args, re] of bad) await assert.rejects(lib.write(cfg, cmd, args), re, cmd + ' ' + JSON.stringify(args));
+  assert.equal((await remote()).rev, before.rev);
+});
+
+test('cli : aide par commande, categories en JSON, simulation', () => {
+  const h = cli(['aide', 'modifier-epargne-fixe']);
+  assert.equal(h.code, 0);
+  assert.match(h.out, /impact/);
+  assert.match(h.out, /--simuler/);
+  assert.equal(cli(['aide', 'inconnue']).code, 1);
+  const c = cli(['categories', '--json']);
+  assert.equal(c.code, 0);
+  assert.ok(JSON.parse(c.out).abonnements.includes('Jeux'));
+  const s = cli(['modifier-epargne-fixe', '450', '--simuler', '--json']);
+  assert.equal(s.code, 0, s.err);
+  const j = JSON.parse(s.out);
+  assert.deepEqual(Object.keys(j).filter((k) => ['commande', 'type', 'id', 'avant', 'apres', 'simulation'].includes(k)).sort(), ['apres', 'avant', 'commande', 'id', 'simulation', 'type']);
+  assert.ok('libre' in j.impact && 'parJour' in j.impact);
+});

@@ -1,5 +1,5 @@
 /* Finy — service worker : garde l'app disponible hors ligne. */
-var CACHE = 'finy-v34';
+var CACHE = 'finy-v35';
 var LOGOS = 'finy-logos';
 var SHELL = [
   './',

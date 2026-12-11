@@ -62,6 +62,9 @@
       categories: [],
       subs: [],
       goals: [],
+      // Objectifs et enveloppes archivés (depuis la commande finy) : gardés à part, hors des calculs et des écrans.
+      archivedGoals: [],
+      archivedCategories: [],
       incomes: [],
       expenses: [],
       // Enveloppe apprise à l'import d'un relevé : début du libellé → id de l'enveloppe ('' : hors enveloppe).
@@ -89,11 +92,15 @@
     out.profile.photo = isImageData((data.profile || {}).photo) ? data.profile.photo : null;
     out.salary = Math.max(0, num(data.salary, 0));
     out.savings = Math.max(0, num(data.savings, 0));
-    out.categories = Array.isArray(data.categories) ? data.categories.filter(function (c) {
-      return c && typeof c.name === 'string' && typeof c.amount === 'number';
-    }).map(function (c) {
-      return { id: String(c.id || uid()), name: c.name.slice(0, 40), amount: Math.max(0, c.amount), carry: c.carry === true, carryFrom: isMonthKey(c.carryFrom) ? c.carryFrom : null };
-    }) : [];
+    var cleanCategories = function (list) {
+      return Array.isArray(list) ? list.filter(function (c) {
+        return c && typeof c.name === 'string' && typeof c.amount === 'number';
+      }).map(function (c) {
+        return { id: String(c.id || uid()), name: c.name.slice(0, 40), amount: Math.max(0, c.amount), carry: c.carry === true, carryFrom: isMonthKey(c.carryFrom) ? c.carryFrom : null };
+      }) : [];
+    };
+    out.categories = cleanCategories(data.categories);
+    out.archivedCategories = cleanCategories(data.archivedCategories);
     out.subs = Array.isArray(data.subs) ? data.subs.filter(function (s) {
       return s && typeof s.name === 'string' && typeof s.amount === 'number';
     }).map(function (s) {
@@ -112,23 +119,27 @@
         kind: s.kind === 'bill' ? 'bill' : 'sub'
       };
     }) : [];
-    out.goals = Array.isArray(data.goals) ? data.goals.filter(function (g) {
-      return g && typeof g.name === 'string' && typeof g.target === 'number';
-    }).map(function (g) {
-      return {
-        id: String(g.id || uid()),
-        name: g.name.slice(0, 40),
-        target: Math.max(0, g.target),
-        saved: Math.max(0, num(g.saved, 0)),
-        months: Math.min(600, Math.max(1, Math.round(num(g.months, 12)))),
-        start: isMonthKey(g.start) ? g.start : monthKey(new Date()),
-        open: g.open === true,
-        monthly: Math.max(0, num(g.monthly, 0)),
-        deposits: Array.isArray(g.deposits) ? g.deposits.filter(function (d) {
-          return d && isMonthKey(d.m) && typeof d.amount === 'number' && d.amount > 0;
-        }).map(function (d) { return { m: d.m, amount: d.amount }; }) : []
-      };
-    }) : [];
+    var cleanGoals = function (list) {
+      return Array.isArray(list) ? list.filter(function (g) {
+        return g && typeof g.name === 'string' && typeof g.target === 'number';
+      }).map(function (g) {
+        return {
+          id: String(g.id || uid()),
+          name: g.name.slice(0, 40),
+          target: Math.max(0, g.target),
+          saved: Math.max(0, num(g.saved, 0)),
+          months: Math.min(600, Math.max(1, Math.round(num(g.months, 12)))),
+          start: isMonthKey(g.start) ? g.start : monthKey(new Date()),
+          open: g.open === true,
+          monthly: Math.max(0, num(g.monthly, 0)),
+          deposits: Array.isArray(g.deposits) ? g.deposits.filter(function (d) {
+            return d && isMonthKey(d.m) && typeof d.amount === 'number' && d.amount > 0;
+          }).map(function (d) { return { m: d.m, amount: d.amount }; }) : []
+        };
+      }) : [];
+    };
+    out.goals = cleanGoals(data.goals);
+    out.archivedGoals = cleanGoals(data.archivedGoals);
     out.incomes = Array.isArray(data.incomes) ? data.incomes.filter(function (i) {
       return i && typeof i.name === 'string' && typeof i.amount === 'number' && isMonthKey(i.month);
     }).map(function (i) {

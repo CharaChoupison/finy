@@ -8,7 +8,7 @@
   var TEST = window.FINY_TEST || null;
   var STORE_KEY = TEST ? 'finy:test' : 'finy:v1';
   // Affichée en bas des Réglages. À incrémenter avec CACHE dans sw.js à chaque mise à jour.
-  var APP_VERSION = 34;
+  var APP_VERSION = 35;
   // Serveur de rappels en arrière-plan (dossier push-server/). Vide : les rappels ne partent qu'à
   // l'ouverture de Finy. L'adresse doit aussi figurer dans connect-src (CSP de index.html).
   var PUSH_URL = 'https://finy-push.finy-push.workers.dev';
@@ -2143,7 +2143,7 @@
   var SYNC_STORE = TEST ? 'finy:test-sync' : 'finy:sync';
   var SYNC_BASE = SYNC_STORE + ':base';
   var SYNC_URL = 'api/sync';
-  var SYNC_LISTS = ['categories', 'subs', 'goals', 'incomes', 'expenses'];
+  var SYNC_LISTS = ['categories', 'subs', 'goals', 'incomes', 'expenses', 'archivedGoals', 'archivedCategories'];
   var syncCfg = loadSyncCfg();
   var syncBusy = false, syncAgain = false, syncTimer = null, syncPending = null;
 
