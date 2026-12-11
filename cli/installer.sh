@@ -19,7 +19,17 @@ chmod +x "$DIR/finy.js"
 mkdir -p "$BIN"
 ln -sf "$DIR/finy.js" "$BIN/finy"
 echo "finy est installée dans $BIN/finy"
+
+# Rend « finy » disponible dans tous les nouveaux terminaux (zsh lit ~/.zprofile et ~/.zshrc).
+# Ne rajoute la ligne que si elle n'y est pas déjà.
+LINE="export PATH=\"$BIN:\$PATH\""
+for rc in "$HOME/.zprofile" "$HOME/.zshrc"; do
+  if ! grep -qsF "$BIN" "$rc"; then
+    printf '\n# Commande finy (Finy en ligne de commande)\n%s\n' "$LINE" >> "$rc"
+    echo "Ajouté au PATH dans $rc"
+  fi
+done
 case ":$PATH:" in
   *":$BIN:"*) ;;
-  *) echo "Ajoute $BIN à ton PATH, par ex. :  echo 'export PATH=\"$BIN:\$PATH\"' >> ~/.zshrc && source ~/.zshrc" ;;
+  *) echo "Ouvre un NOUVEAU terminal (ou lance : source ~/.zshrc) pour que la commande finy soit trouvée." ;;
 esac
