@@ -21,12 +21,23 @@ Toi ou Claude (terminal du Mac)
 
 Il faut Node.js 18 ou plus sur le Mac, Tailscale allumé et la synchro active dans Finy.
 
+Dans le terminal, depuis le dossier du dépôt, **une commande à la fois** :
+
 ```sh
-sh cli/installer.sh                                    # crée le lien ~/.local/bin/finy
+sh cli/installer.sh                                    # crée ~/.local/bin/finy et l'ajoute au PATH (~/.zprofile et ~/.zshrc)
+source ~/.zshrc                                        # ou ouvre un nouveau terminal
 finy config --url https://<celestia>.<tailnet>.ts.net:8444
-finy config --code                                     # colle le code de synchro : il va dans le trousseau macOS
-finy resume                                            # pour vérifier
+finy config --code                                     # colle le code deux fois : il va dans le trousseau macOS
+finy resume --json                                     # pour vérifier
 ```
+
+| Ce que tu vois | Ce qu'il faut faire |
+| --- | --- |
+| `command not found: finy` (code 127) | Relance `sh cli/installer.sh`, puis ouvre un nouveau terminal |
+| Code 3, « Adresse de Finy inconnue » | `finy config --url …` |
+| Code 3, « Code de synchro introuvable » ou « trop court » | `finy config --code`, seule, en collant le code en entier deux fois |
+| Code 2, « Finy est injoignable » | Allume Tailscale sur le Mac, puis réessaie |
+| Code 2, « Code de synchro refusé » | Le code ne correspond pas à celui du serveur : refais `finy config --code` |
 
 Le code de synchro est la valeur de `FINY_SYNC_TOKEN` dans `/etc/finy/env` sur Celestia (ou dans ton
 gestionnaire de mots de passe). Il est lu dans le trousseau (service `finy-sync`) ou dans la variable
