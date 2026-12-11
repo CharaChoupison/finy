@@ -1,10 +1,11 @@
 /* Finy — service worker : garde l'app disponible hors ligne. */
-var CACHE = 'finy-v33';
+var CACHE = 'finy-v34';
 var LOGOS = 'finy-logos';
 var SHELL = [
   './',
   'index.html',
   'styles.css',
+  'core.js',
   'app.js',
   'manifest.webmanifest',
   'icons/icon.svg',

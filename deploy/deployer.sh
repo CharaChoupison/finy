@@ -17,13 +17,13 @@ echo "Déploiement de Finy $VERSION sur $HOST…"
 
 # Ce qui part sur le serveur : l'app, le serveur Node et les fichiers d'installation. Rien d'autre.
 rsync -a --delete --exclude '.DS_Store' \
-  index.html styles.css app.js sw.js manifest.webmanifest icons vendor server deploy \
+  index.html styles.css core.js app.js sw.js manifest.webmanifest icons vendor server deploy \
   "$HOST:$TMP/"
 printf '%s\n' "$VERSION" | ssh "$HOST" "cat > $TMP/VERSION"
 
 ssh -t "$HOST" "set -e
   sudo rsync -a --delete --chown=root:root --chmod=D755,F644 \
-    $TMP/index.html $TMP/styles.css $TMP/app.js $TMP/sw.js $TMP/manifest.webmanifest $TMP/icons $TMP/vendor /opt/finy/app/
+    $TMP/index.html $TMP/styles.css $TMP/core.js $TMP/app.js $TMP/sw.js $TMP/manifest.webmanifest $TMP/icons $TMP/vendor /opt/finy/app/
   sudo rsync -a --delete --chown=root:root --chmod=D755,F644 $TMP/server/ /opt/finy/server/
   sudo install -o root -g root -m 644 $TMP/VERSION /opt/finy/VERSION
   if ! sudo cmp -s $TMP/deploy/finy.service /etc/systemd/system/finy.service; then

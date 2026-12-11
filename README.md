@@ -8,11 +8,13 @@ Web app pour savoir ce qu'il te reste chaque mois, après ton épargne et tes ab
 | --- | --- |
 | `index.html` | La page, la barre d'onglets et la fenêtre qui monte du bas |
 | `styles.css` | Le design (couleurs du design system Finy, thèmes clair et sombre) |
-| `app.js` | Toute la logique : les 5 écrans, les calculs, les rappels, la sauvegarde |
+| `core.js` | Les calculs et le nettoyage des données, partagés par l'app et la commande `finy` |
+| `app.js` | L'app : les 5 écrans, les rappels, la sauvegarde, la synchro |
 | `manifest.webmanifest` | Nom, icône et couleurs de l'app installée |
 | `sw.js` | Garde l'app disponible sans connexion, affiche les rappels reçus en arrière-plan |
 | `server/` | Petit serveur Node qui sert Finy sur Celestia (voir `deploy/README.md`) |
 | `deploy/` | Installation et déploiement sur Celestia |
+| `cli/` | La commande `finy` : ton budget dans le terminal, pour toi et pour Claude (voir `cli/README.md`) |
 | `push-server/` | Serveur de rappels facultatif (Cloudflare Workers, gratuit) : voir `push-server/README.md` |
 | `icons/` | Icône de l'app (180, 192 et 512 px) |
 | `vendor/pdfjs/` | [pdf.js](https://mozilla.github.io/pdf.js/) 3.11.174 (Mozilla, licence Apache 2.0), pour lire les factures et relevés en PDF |
@@ -82,9 +84,15 @@ Pour avoir les mêmes données sur le téléphone et l'ordinateur, active la syn
 
 Si tu modifies `app.js` ou `styles.css`, lance d'abord `sh scripts/bump-version.sh` : il passe `APP_VERSION` (dans `app.js`) et le cache `finy-vN` (dans `sw.js`) au numéro suivant, pour que les appareils récupèrent bien la nouvelle version. Puis lance `sh deploy/deployer.sh` depuis le Mac. Si l'ancienne version s'affiche encore, ferme Finy complètement et rouvre-la, ou utilise **Réglages › Recharger Finy**.
 
+## Finy dans le terminal (et pour Claude)
+
+La commande `finy` lit et modifie ton budget depuis le Mac (`finy resume`, `finy ajouter-depense 12,50 --enveloppe Alimentation`…), en passant par la synchro de Celestia. Claude Code ou Cowork peuvent s'en servir. Installation et garde-fous : [`cli/README.md`](cli/README.md).
+
 ## Tests
 
 Lance un serveur local (`python3 -m http.server 8766`) depuis ce dossier, puis ouvre `http://localhost:8766/tests/`. La page vérifie le mois budgétaire, les fréquences, ce qu'il te reste, le report des enveloppes, les objectifs et l'import, et affiche « Les N tests passent » (aussi dans le titre de l'onglet). Elle utilise ses propres données : les tiennes ne sont pas touchées.
+
+La commande `finy` a ses propres tests : `node --test tests/cli.test.js` (Node 22 ou plus).
 
 ## Sauvegarde
 
